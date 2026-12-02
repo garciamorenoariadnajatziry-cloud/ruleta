@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ruleta de Seguridad Industrial</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f2f5f9;color:#202d3b;font:16px Arial,sans-serif}
+header{background:#173653;color:white;text-align:center;padding:25px 12px}
+header h1{margin:0 0 8px}
+main{max-width:1100px;margin:22px auto;padding:0 14px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.panel{background:white;border:1px solid #dce4ec;border-radius:16px;padding:18px;box-shadow:0 4px 15px #14263d0c}
+h2{margin:0 0 14px;color:#173653}
+.wheelbox{display:flex;align-items:center;flex-direction:column}
+.pointer{font-size:26px;color:#d94b4b;margin-bottom:-6px;z-index:2}
+canvas{width:min(100%,390px);height:auto}
+.btn{border:0;border-radius:9px;padding:11px 15px;margin:5px 4px 0 0;background:#e8eef5;color:#173653;font-weight:bold;cursor:pointer;transition:opacity .2s}
+.primary{background:#176d8a;color:white}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.result,.qbox{margin-top:13px;padding:15px;border-radius:10px;background:#edf5fa;border:1px solid #d3e5ef;width:100%;line-height:1.5;overflow-wrap:anywhere}
+.result{font-size:17px;white-space:normal}
+.result b{font-size:15px;margin-bottom:7px;display:block;color:#15566a}
+.qbox p{font-size:19px;font-weight:600;line-height:1.45;white-space:normal;overflow-wrap:anywhere}
+.answer{display:none;background:#eaf7ee;padding:10px;border-left:4px solid #27834d;margin-top:10px;border-radius:6px}
+label{display:block;font-weight:bold;font-size:14px;margin:12px 0 6px}
+select{padding:10px;border:1px solid #ccd6e1;border-radius:8px;width:100%;font-size:15px}
+.muted{font-size:13px;color:#667085;line-height:1.5}
+.scores{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.team{border:1px solid #dce4ec;border-radius:12px;padding:13px}
+.team h3{margin:0 0 7px}
+.points{font-size:28px;font-weight:bold;color:#2563a6;margin:6px 0}
+.team button{padding:7px 9px;border:0;border-radius:7px;margin:3px 2px;cursor:pointer;font-weight:bold}
+.add{background:#e2f5e8;color:#176b3b}
+.sub{background:#fde9e7;color:#a3322b}
+.gameover{background:#fef2f2;border:2px solid #dc2626;color:#991b1b;padding:16px;border-radius:12px;text-align:center;margin-top:12px}
+.gameover h3{margin:0 0 8px;font-size:20px}
+.status-badge{display:inline-block;background:#e0f2fe;color:#0369a1;padding:4px 10px;border-radius:20px;font-size:13px;font-weight:bold;margin-bottom:10px}
+.diff-box{background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:10px 12px;margin-top:10px;font-size:15px;font-weight:bold;color:#173653}
+.diff-tag{display:inline-block;padding:2px 8px;border-radius:6px;font-size:13px;margin-left:6px;background:#dbeafe;color:#1e40af}
+footer{text-align:center;color:#667085;font-size:12px;padding:20px}
+@media(max-width:760px){.cols{grid-template-columns:1fr}.scores{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:390px){.scores{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <h1>🎡 Ruleta de Seguridad Industrial</h1>
+  <div>NOM-009 · NOM-033 · Trabajos de alto riesgo</div>
+</header>
+<main>
+  <div class="cols">
+    <section class="panel">
+      <h2>Gira la ruleta</h2>
+      <div class="wheelbox">
+        <span class="status-badge" id="remaining">Preguntas restantes: 24</span>
+        <div class="pointer">▼</div>
+        <canvas id="wheel" width="700" height="700"></canvas>
+        <button class="btn primary" id="spin" type="button">GIRAR RULETA</button>
+        <div class="result" id="result"><b>¡Listos para jugar!</b>Presiona el botón para elegir una pregunta al azar.</div>
+      </div>
+    </section>
+    <section class="panel">
+      <h2>Pregunta de la ronda</h2>
+      <div class="qbox">
+        <b id="cat">Pregunta pendiente</b>
+        <p id="question">Gira la ruleta para obtener una pregunta al azar.</p>
+        <div class="answer" id="answer"></div>
+        <button class="btn" id="reveal" type="button" disabled>Mostrar respuesta</button>
+      </div>
+      <div class="diff-box">Dificultad asignada por la ruleta: <span id="diff-display" class="diff-tag">Pendiente de girar</span></div>
+      <label for="team">Equipo que respondió</label>
+      <select id="team">
+        <option value="0">Equipo 1</option>
+        <option value="1">Equipo 2</option>
+        <option value="2">Equipo 3</option>
+        <option value="3">Equipo 4</option>
+      </select>
+      <button class="btn primary" id="award" type="button" disabled>＋ Asignar puntos y eliminar pregunta</button>
+      <button class="btn" id="deduct" type="button" disabled>− Quitar puntos</button>
+      <p class="muted">Al presionar <b>Asignar puntos</b>, se suman al equipo seleccionado y la pregunta sale definitivamente de la ruleta.</p>
+    </section>
+  </div>
+  <section class="panel" style="margin-top:18px">
+    <h2>🏆 Marcador de los 4 equipos</h2>
+    <p class="muted">La puntuación se actualiza automáticamente. También puedes ajustar puntos manualmente si hay penalizaciones o rebotes.</p>
+    <div class="scores" id="scores">
+      <div class="team"><h3>Equipo 1</h3><div class="points">0 pts</div><button class="add" type="button" data-i="0" data-d="100">+100</button><button class="add" type="button" data-i="0" data-d="200">+200</button><button class="sub" type="button" data-i="0" data-d="-100">−100</button><button class="sub" type="button" data-i="0" data-d="-200">−200</button></div>
+      <div class="team"><h3>Equipo 2</h3><div class="points">0 pts</div><button class="add" type="button" data-i="1" data-d="100">+100</button><button class="add" type="button" data-i="1" data-d="200">+200</button><button class="sub" type="button" data-i="1" data-d="-100">−100</button><button class="sub" type="button" data-i="1" data-d="-200">−200</button></div>
+      <div class="team"><h3>Equipo 3</h3><div class="points">0 pts</div><button class="add" type="button" data-i="2" data-d="100">+100</button><button class="add" type="button" data-i="2" data-d="200">+200</button><button class="sub" type="button" data-i="2" data-d="-100">−100</button><button class="sub" type="button" data-i="2" data-d="-200">−200</button></div>
+      <div class="team"><h3>Equipo 4</h3><div class="points">0 pts</div><button class="add" type="button" data-i="3" data-d="100">+100</button><button class="add" type="button" data-i="3" data-d="200">+200</button><button class="sub" type="button" data-i="3" data-d="-100">−100</button><button class="sub" type="button" data-i="3" data-d="-200">−200</button></div>
+    </div>
+    <button class="btn" id="reset" type="button" style="margin-top:14px">Reiniciar juego y marcador</button>
+  </section>
+</main>
+<footer>Material didáctico. Consulta los textos oficiales vigentes de las normas para verificar requisitos específicos.</footer>
+<script>
+document.addEventListener("DOMContentLoaded", function() {
+  const cats = [
+    {name:"NOM-009 — Trabajos en altura",color:"#2f6fb2",q:[
+      ["¿Qué actividad regula la NOM-009-STPS-2011?","Las condiciones de seguridad para realizar trabajos en altura.",100,"Básica"],
+      ["¿A partir de qué altura se considera trabajo en altura de acuerdo con la NOM-009?","A más de 1.80 metros sobre el nivel de referencia.",200,"Intermedia"],
+      ["Menciona tres riesgos que pueden presentarse al realizar trabajos en altura.","Caídas, golpes por objetos que caen y fallas en las plataformas o estructuras.",300,"Difícil"],
+      ["Un trabajador utiliza un arnés, pero no ha revisado el equipo ni el punto de anclaje. ¿Es seguro iniciar el trabajo? ¿Por qué?","No. Deben revisarse el sistema de protección, sus componentes, el anclaje y las condiciones del área antes de comenzar.",500,"Caso práctico"]
+    ]},
+    {name:"NOM-033 — Espacios confinados",color:"#23936d",q:[
+      ["¿Qué regula la NOM-033-STPS-2015?","Las condiciones de seguridad para realizar trabajos en espacios confinados.",100,"Básica"],
+      ["Menciona dos ejemplos de espacios confinados.","Tanques, recipientes, alcantarillas, cámaras subterráneas o espacios similares que cumplan con la definición de la norma.",200,"Intermedia"],
+      ["¿Cuáles son los principales peligros que puede presentar la atmósfera de un espacio confinado?","Deficiencia o exceso de oxígeno, gases tóxicos y atmósferas inflamables o explosivas.",300,"Difícil"],
+      ["¿Qué función tiene el vigía durante un trabajo en espacio confinado?","Permanecer fuera del espacio, mantener comunicación con los trabajadores, controlar entradas y salidas y alertar o detener el trabajo ante una condición peligrosa.",500,"Caso práctico"]
+    ]},
+    {name:"Identifica el riesgo",color:"#e49a2f",q:[
+      ["Un trabajador se encuentra en una plataforma elevada con materiales sueltos cerca del borde. ¿Qué riesgos identificas?","Caída de materiales, golpes a personas que se encuentren debajo y riesgo de caída del trabajador.",100,"Básica"],
+      ["Un tanque industrial se encuentra cerrado y una persona debe realizar mantenimiento en su interior. ¿Qué peligros deben evaluarse?","Atmósfera peligrosa, deficiencia o exceso de oxígeno, sustancias tóxicas, acceso limitado y dificultad de rescate.",200,"Intermedia"],
+      ["Se está realizando mantenimiento en una estructura elevada y comienza a llover y a soplar viento fuerte. ¿Qué riesgo se presenta?","Pérdida de estabilidad, superficies resbaladizas, caída y dificultad para mantener condiciones seguras.",300,"Difícil"],
+      ["En un espacio confinado se detecta una condición atmosférica fuera de los parámetros seguros mientras se realizan actividades. ¿Qué debe ocurrir?","Se deben interrumpir las actividades, alertar al personal y realizar la evacuación conforme al procedimiento de emergencia.",500,"Caso práctico"]
+    ]},
+    {name:"Equipo de protección y seguridad",color:"#8657b6",q:[
+      ["¿Para qué sirve el casco de seguridad?","Para proteger la cabeza frente a ciertos golpes y riesgos de caída de objetos, según su tipo y características.",100,"Básica"],
+      ["¿Qué equipo puede formar parte de un sistema personal contra caídas?","Arnés de cuerpo completo, conectores, línea de vida, absorbedor de energía y anclaje compatible, según el sistema.",200,"Intermedia"],
+      ["¿Qué equipo permite evaluar las condiciones de la atmósfera en un espacio confinado?","Un detector o monitor de gases apropiado para los peligros que se deben medir.",300,"Difícil"],
+      ["¿El equipo de protección personal sustituye la evaluación de riesgos y las medidas de seguridad?","No. El equipo de protección es una medida complementaria y no sustituye la identificación, evaluación y control de los riesgos.",500,"Caso práctico"]
+    ]},
+    {name:"¿Qué harías?",color:"#c94d4d",q:[
+      ["Un compañero te pide que subas a una plataforma para ayudarle, pero no recibiste capacitación para realizar ese trabajo. ¿Qué harías?","No realizaría la actividad sin capacitación y autorización correspondientes. Informaría al supervisor para que se asignara personal autorizado.",200,"Intermedia"],
+      ["Tu equipo está trabajando en un espacio confinado y pierdes comunicación con una persona que se encuentra dentro. ¿Qué harías?","Alertar al responsable, suspender el trabajo y activar el procedimiento de emergencia. No ingresar impulsivamente a intentar rescatarla.",300,"Difícil"],
+      ["Llegas a tu área de trabajo y observas que el equipo de protección tiene daños. ¿Qué harías?","No utilizaría el equipo dañado. Lo reportaría y solicitaría su reemplazo o reparación autorizada antes de comenzar.",500,"Caso práctico"]
+    ]},
+    {name:"Verdadero o falso",color:"#b18a25",q:[
+      ["Un trabajador puede realizar trabajos en altura si tiene experiencia, aunque no haya recibido capacitación. (V/F)","Falso. Debe contar con la capacitación y autorización que correspondan.",100,"Básica"],
+      ["Los espacios confinados pueden presentar riesgos incluso si parecen limpios. (V/F)","Verdadero. La atmósfera puede contener gases peligrosos o niveles inadecuados de oxígeno que no se detectan a simple vista.",100,"Básica"],
+      ["Si una persona se accidenta dentro de un espacio confinado, cualquier compañero debe entrar inmediatamente para rescatarla. (V/F)","Falso. Un rescate improvisado puede poner en peligro a más personas. Debe activarse el procedimiento de rescate por personal capacitado.",200,"Intermedia"],
+      ["La prevención de riesgos es responsabilidad únicamente del supervisor. (V/F)","Falso. La seguridad requiere participación del patrón, responsables de seguridad, supervisores y trabajadores, de acuerdo con sus obligaciones.",100,"Básica"],
+      ["Un trabajo debe detenerse cuando se detecta una condición que compromete la seguridad. (V/F)","Verdadero. La seguridad debe prevalecer sobre la rapidez de producción.",200,"Intermedia"]
+    ]}
+  ];
+
+  let questions = [];
+  let rot = 0, spinning = false, current = -1, scores = [0, 0, 0, 0];
+  const cv = document.getElementById("wheel");
+  const ctx = cv.getContext("2d");
+  const cx = 350, cy = 350, r = 325;
+
+  function initQuestions() {
+    questions = cats.flatMap(c => c.q.map(q => ({
+      category: c.name,
+      color: c.color,
+      question: q[0],
+      answer: q[1],
+      points: q[2],
+      difficulty: q[3],
+      number: 0
+    })));
+    for (let i = questions.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [questions[i], questions[j]] = [questions[j], questions[i]];
+    }
+    questions.forEach((q, i) => q.number = i + 1);
+  }
+
+  function updateRemainingBadge() {
+    document.getElementById("remaining").textContent = "Preguntas restantes: " + questions.length;
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, 700, 700);
+    if (questions.length === 0) {
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fillStyle = "#e2e8f0"; ctx.fill();
+      ctx.strokeStyle = "#94a3b8"; ctx.lineWidth = 4; ctx.stroke();
+      ctx.fillStyle = "#475569"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.font = "bold 28px Arial";
+      ctx.fillText("¡JUEGO TERMINADO!", cx, cy - 15);
+      ctx.font = "18px Arial"; ctx.fillText("Sin preguntas pendientes", cx, cy + 22);
+      return;
+    }
+    const slice = 2 * Math.PI / questions.length;
+    questions.forEach((q, i) => {
+      let a = rot + i * slice - Math.PI / 2;
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, r, a, a + slice); ctx.closePath();
+      ctx.fillStyle = q.color; ctx.fill(); ctx.strokeStyle = "#fff"; ctx.lineWidth = 2; ctx.stroke();
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(a + slice / 2); ctx.textAlign = "right"; ctx.fillStyle = "#fff";
+      ctx.font = questions.length > 15 ? "bold 14px Arial" : "bold 17px Arial";
+      ctx.fillText("P" + q.number + " (" + q.points + ")", r - 12, 5); ctx.restore();
+    });
+    ctx.beginPath(); ctx.arc(cx, cy, 57, 0, Math.PI * 2); ctx.fillStyle = "#fff"; ctx.fill();
+    ctx.strokeStyle = "#173653"; ctx.lineWidth = 7; ctx.stroke(); ctx.fillStyle = "#173653";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.font = "bold 22px Arial"; ctx.fillText("GIRA", cx, cy);
+  }
+
+  function setActionButtons(enabled) {
+    document.getElementById("reveal").disabled = !enabled;
+    document.getElementById("award").disabled = !enabled;
+    document.getElementById("deduct").disabled = !enabled;
+  }
+
+  function ask() {
+    let q = questions[current];
+    document.getElementById("cat").textContent = "Pregunta " + q.number + " · " + q.category;
+    document.getElementById("question").textContent = q.question;
+    document.getElementById("answer").textContent = "Respuesta: " + q.answer;
+    document.getElementById("answer").style.display = "none";
+    document.getElementById("diff-display").textContent = q.difficulty + " · " + q.points + " puntos";
+    setActionButtons(true);
+  }
+
+  function checkGameOver() {
+    updateRemainingBadge();
+    document.getElementById("diff-display").textContent = "Pendiente de girar";
+    if (questions.length === 0) {
+      const maxScore = Math.max(...scores);
+      const winners = scores.map((s, i) => s === maxScore ? "Equipo " + (i + 1) : null).filter(Boolean);
+      const winnerText = maxScore > 0
+        ? (winners.length > 1 ? "Empate en primer lugar: " + winners.join(" y ") + " con " + maxScore + " pts." : "Ganador: " + winners[0] + " con " + maxScore + " pts.")
+        : "Ningún equipo acumuló puntos.";
+      document.getElementById("spin").disabled = true;
+      document.getElementById("cat").textContent = "🏁 Fin de la dinámica";
+      document.getElementById("question").innerHTML = '<div class="gameover"><h3>🎉 ¡El juego ha terminado!</h3><p style="margin:6px 0;font-size:16px">Se han respondido y eliminado todas las preguntas de la ruleta.</p><p style="margin:8px 0 0;font-weight:bold;font-size:17px">' + winnerText + '</p></div>';
+      document.getElementById("answer").style.display = "none";
+      document.getElementById("result").innerHTML = "<b>¡Juego terminado!</b>Ya no quedan preguntas en la ruleta. Presiona «Reiniciar juego y marcador» si deseas jugar de nuevo.";
+      setActionButtons(false);
+    } else {
+      document.getElementById("spin").disabled = false;
+      document.getElementById("cat").textContent = "Ronda completada · Lista para girar";
+      document.getElementById("question").textContent = "Pregunta eliminada de la ruleta. Presiona GIRAR RULETA para iniciar la siguiente ronda.";
+      document.getElementById("answer").style.display = "none";
+      document.getElementById("result").innerHTML = "<b>¡Listos para la siguiente ronda!</b>Quedan " + questions.length + " preguntas en la ruleta. Presiona GIRAR RULETA.";
+      setActionButtons(false);
+    }
+  }
+
+  document.getElementById("spin").onclick = function() {
+    if (spinning || questions.length === 0) return;
+    spinning = true;
+    let btn = document.getElementById("spin");
+    btn.disabled = true;
+    setActionButtons(false);
+    document.getElementById("cat").textContent = "Girando...";
+    document.getElementById("question").textContent = "Seleccionando pregunta al azar...";
+    document.getElementById("diff-display").textContent = "Seleccionando...";
+    document.getElementById("answer").style.display = "none";
+
+    let start = rot, extra = 2 * Math.PI * (5 + Math.random() * 3) + Math.random() * 2 * Math.PI, t0 = performance.now();
+    function anim(now) {
+      let t = Math.min(1, (now - t0) / 4000), e = 1 - Math.pow(1 - t, 4);
+      rot = start + extra * e;
+      draw();
+      if (t < 1) {
+        requestAnimationFrame(anim);
+      } else {
+        spinning = false;
+        const slice = 2 * Math.PI / questions.length;
+        let angle = ((2 * Math.PI - ((rot % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI))) % (2 * Math.PI));
+        current = Math.floor(angle / slice) % questions.length;
+        ask();
+        const q = questions[current];
+        document.getElementById("result").innerHTML = "<b>¡Pregunta seleccionada! · " + q.category + " (" + q.difficulty + ": " + q.points + " pts)</b><span>" + q.question + "</span>";
+      }
+    }
+    requestAnimationFrame(anim);
+  };
+
+  document.getElementById("reveal").onclick = function() {
+    document.getElementById("answer").style.display = "block";
+  };
+
+  function render() {
+    let el = document.getElementById("scores");
+    el.innerHTML = "";
+    scores.forEach((v, i) => {
+      let d = document.createElement("div");
+      d.className = "team";
+      d.innerHTML = "<h3>Equipo " + (i + 1) + "</h3><div class='points'>" + v + " pts</div><button class='add' type='button' data-i='" + i + "' data-d='100'>+100</button><button class='add' type='button' data-i='" + i + "' data-d='200'>+200</button><button class='sub' type='button' data-i='" + i + "' data-d='-100'>−100</button><button class='sub' type='button' data-i='" + i + "' data-d='-200'>−200</button>";
+      el.appendChild(d);
+    });
+    el.querySelectorAll("button").forEach(b => b.onclick = function() {
+      let i = +b.dataset.i;
+      scores[i] = Math.max(0, scores[i] + +b.dataset.d);
+      render();
+    });
+  }
+
+  function alter(n) {
+    if (current < 0 || current >= questions.length) return;
+    let i = +document.getElementById("team").value;
+    let p = questions[current].points;
+    scores[i] = Math.max(0, scores[i] + n * p);
+    render();
+    if (n > 0) {
+      questions.splice(current, 1);
+      current = -1;
+      rot = 0;
+      draw();
+      checkGameOver();
+    }
+  }
+
+  document.getElementById("award").onclick = function() { alter(1); };
+  document.getElementById("deduct").onclick = function() { alter(-1); };
+
+  document.getElementById("reset").onclick = function() {
+    if (confirm("¿Reiniciar el marcador y restaurar todas las preguntas en la ruleta?")) {
+      scores = [0, 0, 0, 0];
+      current = -1;
+      rot = 0;
+      spinning = false;
+      initQuestions();
+      draw();
+      render();
+      updateRemainingBadge();
+      document.getElementById("spin").disabled = false;
+      document.getElementById("cat").textContent = "Pregunta pendiente";
+      document.getElementById("question").textContent = "Gira la ruleta para obtener una pregunta al azar.";
+      document.getElementById("diff-display").textContent = "Pendiente de girar";
+      document.getElementById("answer").style.display = "none";
+      document.getElementById("result").innerHTML = "<b>¡Listos para jugar!</b>Presiona el botón para elegir una pregunta al azar.";
+      setActionButtons(false);
+    }
+  };
+
+  initQuestions();
+  draw();
+  render();
+  updateRemainingBadge();
+});
+</script>
+</body>
+</html>
